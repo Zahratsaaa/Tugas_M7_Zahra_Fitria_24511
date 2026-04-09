@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Tugas WebGIS M7</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.css"/>
+
+<style>
+body { 
+  font-family: Arial; 
+  margin: 10px; 
+  background: #f5f5f5;
+}
+
+#map-container { position: relative; }
+
+#map { 
+  height: 500px;
+  border: 2px solid #333;
+}
+
+#coords {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  z-index: 1000;
+  padding: 8px;
+  background: white;
+  border-radius: 5px;
+  font-size: 13px;
+}
+
+button, select {
+  margin: 5px;
+  padding: 6px;
+}
+</style>
+</head>
+
+<body>
+
+<h2>Tugas WebGIS Map & Routing</h2>
+<p>Nama Mahasiswa: Zahra Fitria Nabila Tsabita | NIM: 24/538569/SV/24511</p>
+
+<button id="btnAdd">Add Random Marker</button>
+
+<hr>
+
+<select id="colorPicker">
+  <option value="orange">Orange</option>
+  <option value="purple">Purple</option>
+  <option value="black">Black</option>
+</select>
+
+<button id="btnClear">Clear All Markers</button>
+<button id="btnToggle">Toggle Marker</button>
+<button id="btnRoute">Buat Rute</button>
+
+<div id="map-container">
+  <div id="map"></div>
+  <div id="coords">Lat: -, Lng: -</div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.js"></script>
+
+<script>
+
+// ==========================
+// INIT MAP
+// ==========================
+let map = L.map('map').setView([-7.7956, 110.3695], 13);
+
+// ==========================
+// BASEMAP (OSM DIHAPUS)
+// ==========================
+let satellite = L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  { attribution: 'Tiles © Esri' }
+);
+
+let dark = L.tileLayer(
+  'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+  { attribution: '© Carto' }
+);
+
+let topo = L.tileLayer(
+  'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+  { attribution: '© OpenTopoMap' }
+);
+
+// default
+satellite.addTo(map);
+
+// layer control
+L.control.layers({
+  "Satellite": satellite,
+  "Dark": dark,
+  "Topographic": topo
+}).addTo(map);
+
+// ==========================
+// CLASS MARKER
+// ==========================
+class Marker {
+  constructor(lat, lng, color) {
+    this.lat = lat;
+    this.lng = lng;
+
+    this.marker = L.circleMarker([lat, lng], {
+      radius: 9,
+      color: "#ffffff",
+      weight: 2,
+      fillColor: color,
+      fillOpacity: 0.9
+    });
+
+    this.marker.bindPopup(`
+      <b>Marker</b><br>
+      Lat: ${lat.toFixed(5)}<br>
+      Lng: ${lng.toFixed(5)}
+    `);
+  }
+
+  addTo(map) { this.marker.addTo(map); }
+  remove(map) { map.removeLayer(this.marker); }
+  show(map) { this.marker.addTo(map); }
+  hide(map) { map.removeLayer(this.marker); }
+}
+
+// ==========================
+// STORAGE
+// ==========================
+let markers = [];
+let routeControl = null;
+
+// ==========================
+// ADD RANDOM MARKER
+// ==========================
+document.getElementById("btnAdd").onclick = function() {
+  let color = document.getElementById("colorPicker").value;
+
+  let lat = -7.7956 + (Math.random() - 0.5) * 0.02;
+  let lng = 110.3695 + (Math.random() - 0.5) * 0.02;
+
+  let m = new Marker(lat, lng, color);
+  m.addTo(map);
+
+  markers.push(m);
+};
+
+// ==========================
+// CLICK TAMBAH MARKER
+// ==========================
+map.on("click", function(e) {
+  let color = document.getElementById("colorPicker").value;
+
+  let m = new Marker(e.latlng.lat, e.latlng.lng, color);
+  m.addTo(map);
+
+  markers.push(m);
+});
+
+// ==========================
+// CLEAR MARKER
+// ==========================
+document.getElementById("btnClear").onclick = function() {
+  markers.forEach(m => m.remove(map));
+  markers = [];
+
+  if (routeControl) {
+    map.removeControl(routeControl);
+  }
+};
+
+// ==========================
+// TOGGLE MARKER
+// ==========================
+let visible = true;
+
+document.getElementById("btnToggle").onclick = function() {
+  visible = !visible;
+
+  markers.forEach(m => {
+    visible ? m.show(map) : m.hide(map);
+  });
+};
+
+// ==========================
+// ROUTING
+// ==========================
+document.getElementById("btnRoute").onclick = function() {
+
+  if (markers.length < 2) {
+    alert("Minimal 2 marker!");
+    return;
+  }
+
+  if (routeControl) {
+    map.removeControl(routeControl);
+  }
+
+  let start = markers[0].marker.getLatLng();
+  let end = markers[markers.length - 1].marker.getLatLng();
+
+  routeControl = L.Routing.control({
+    waypoints: [
+      L.latLng(start.lat, start.lng),
+      L.latLng(end.lat, end.lng)
+    ],
+    routeWhileDragging: false
+  }).addTo(map);
+
+  routeControl.on('routesfound', function(e) {
+    let r = e.routes[0];
+    let jarak = (r.summary.totalDistance / 1000).toFixed(2);
+    let waktu = (r.summary.totalTime / 60).toFixed(1);
+
+    alert("Jarak: " + jarak + " km\nWaktu: " + waktu + " menit");
+  });
+};
+
+// ==========================
+// KOORDINAT REALTIME
+// ==========================
+map.on("mousemove", function(e) {
+  document.getElementById("coords").innerHTML =
+    "Lat: " + e.latlng.lat.toFixed(5) +
+    " | Lng: " + e.latlng.lng.toFixed(5);
+});
+
+</script>
+
+</body>
+</html>
